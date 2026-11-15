@@ -26,3 +26,4 @@ async def handle_stats(
         BufferedInputFile(chart, filename="stats.png"),
         caption=stats_service.format_text(data),
     )
+    await message.answer(stats_service.format_details(data), disable_web_page_preview=True)

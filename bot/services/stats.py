@@ -1,7 +1,8 @@
 import asyncio
+import html
 import io
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import matplotlib
 
@@ -11,9 +12,40 @@ import matplotlib.ticker as ticker
 
 from bot.emoji import MUSIC
 from bot.repositories.stats import DownloadRepository, SearchRepository
-from bot.repositories.user import UserRepository
+from bot.repositories.user import NewUser, UserActivity, UserRepository
 
 _SOURCE_NAME = {"soundcloud": "SoundCloud", "spotify": "Spotify", "youtube": "YouTube"}
+CHART_DAYS = 14
+TOP_LIMIT = 10
+ACTIVE_WINDOWS: dict[str, timedelta] = {
+    "24h": timedelta(days=1),
+    "7d": timedelta(days=7),
+    "30d": timedelta(days=30),
+}
+SECONDS_PER_MINUTE = 60
+SECONDS_PER_HOUR = 3600
+SECONDS_PER_DAY = 86400
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _format_ago(moment: datetime | None, now: datetime) -> str:
+    if moment is None:
+        return "never"
+    seconds = max(int((now - moment).total_seconds()), 0)
+    if seconds < SECONDS_PER_HOUR:
+        return f"{seconds // SECONDS_PER_MINUTE}m ago"
+    if seconds < SECONDS_PER_DAY:
+        return f"{seconds // SECONDS_PER_HOUR}h ago"
+    return f"{seconds // SECONDS_PER_DAY}d ago"
+
+
+def _format_user(user_id: int, username: str | None) -> str:
+    if username:
+        return f"@{html.escape(username)}"
+    return f'<a href="tg://user?id={user_id}">id{user_id}</a>'
 
 
 @dataclass
@@ -24,6 +56,10 @@ class StatsData:
     by_source: list[tuple[str, int]]
     dl_per_day: list[tuple[str, int]]
     users_per_day: list[tuple[str, int]]
+    active_by_window: dict[str, int]
+    top_users: list[UserActivity]
+    new_users: list[NewUser]
+    top_tracks: list[tuple[str | None, str | None, int]]
 
 
 class StatsService:
@@ -38,16 +74,30 @@ class StatsService:
         self._search_repo = search_repo
 
     async def fetch(self) -> StatsData:
-        since = datetime.utcnow() - timedelta(days=14)
-        total_users, total_downloads, total_searches, by_source, dl_per_day, users_per_day = (
-            await asyncio.gather(
-                self._user_repo.count(),
-                self._download_repo.count(),
-                self._search_repo.count(),
-                self._download_repo.by_source(),
-                self._download_repo.per_day(since),
-                self._user_repo.per_day(since),
-            )
+        now = _utc_now()
+        since = now - timedelta(days=CHART_DAYS)
+        (
+            total_users,
+            total_downloads,
+            total_searches,
+            by_source,
+            dl_per_day,
+            users_per_day,
+            top_users,
+            new_users,
+            top_tracks,
+            *active_counts,
+        ) = await asyncio.gather(
+            self._user_repo.count(),
+            self._download_repo.count(),
+            self._search_repo.count(),
+            self._download_repo.by_source(),
+            self._download_repo.per_day(since),
+            self._user_repo.per_day(since),
+            self._user_repo.top_active(TOP_LIMIT),
+            self._user_repo.recent(TOP_LIMIT),
+            self._download_repo.top_tracks(TOP_LIMIT),
+            *(self._user_repo.active_count(now - window) for window in ACTIVE_WINDOWS.values()),
         )
         return StatsData(
             total_users=total_users,
@@ -56,16 +106,20 @@ class StatsService:
             by_source=by_source,
             dl_per_day=dl_per_day,
             users_per_day=users_per_day,
+            active_by_window=dict(zip(ACTIVE_WINDOWS, active_counts)),
+            top_users=top_users,
+            new_users=new_users,
+            top_tracks=top_tracks,
         )
 
     def _fill_days(
-        self, data: list[tuple[str, int]], days: int = 14
+        self, data: list[tuple[str, int]], days: int = CHART_DAYS
     ) -> tuple[list[str], list[int]]:
         mapping = dict(data)
         labels, values = [], []
         for i in range(days - 1, -1, -1):
-            day = (datetime.utcnow() - timedelta(days=i)).strftime("%Y-%m-%d")
-            labels.append((datetime.utcnow() - timedelta(days=i)).strftime("%d.%m"))
+            day = (_utc_now() - timedelta(days=i)).strftime("%Y-%m-%d")
+            labels.append((_utc_now() - timedelta(days=i)).strftime("%d.%m"))
             values.append(mapping.get(day, 0))
         return labels, values
 
@@ -107,10 +161,36 @@ class StatsService:
             f"  {_SOURCE_NAME.get(src, src)}: {count}"
             for src, count in data.by_source
         ) or "  —"
+        active = " / ".join(
+            f"{label} <b>{count}</b>" for label, count in data.active_by_window.items()
+        )
         return (
             f"<b>tantunes stats</b>\n\n"
             f"👤 users: <b>{data.total_users}</b>\n"
+            f"🔥 active: {active}\n"
             f"{MUSIC} sent: <b>{data.total_downloads}</b>\n"
             f"🔍 searches: <b>{data.total_searches}</b>\n\n"
             f"<b>by source</b>\n{by_source}"
+        )
+
+    def format_details(self, data: StatsData) -> str:
+        now = _utc_now()
+        top_users = "\n".join(
+            f"{place}. {_format_user(user.user_id, user.username)} · "
+            f"{user.downloads} sent · {user.searches} searches · "
+            f"{_format_ago(user.last_active, now)}"
+            for place, user in enumerate(data.top_users, start=1)
+        ) or "  —"
+        new_users = "\n".join(
+            f"{_format_user(user.user_id, user.username)} · {_format_ago(user.first_seen, now)}"
+            for user in data.new_users
+        ) or "  —"
+        top_tracks = "\n".join(
+            f"{place}. {html.escape(performer or '?')} – {html.escape(title or '?')} · {count}"
+            for place, (performer, title, count) in enumerate(data.top_tracks, start=1)
+        ) or "  —"
+        return (
+            f"<b>top users</b>\n{top_users}\n\n"
+            f"<b>new users</b>\n{new_users}\n\n"
+            f"<b>top tracks</b>\n{top_tracks}"
         )

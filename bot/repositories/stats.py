@@ -51,6 +51,16 @@ class DownloadRepository(BaseRepository):
         return [(row.source or "unknown", row.cnt) for row in result]
 
 
+    async def top_tracks(self, limit: int) -> list[tuple[str | None, str | None, int]]:
+        result = await self._session.execute(
+            select(Download.performer, Download.title, func.count().label("cnt"))
+            .group_by(Download.performer, Download.title)
+            .order_by(func.count().desc())
+            .limit(limit)
+        )
+        return [(row.performer, row.title, row.cnt) for row in result]
+
+
 class SearchRepository(BaseRepository):
     async def add(self, user_id: int | None, query: str | None) -> None:
         search = Search(
