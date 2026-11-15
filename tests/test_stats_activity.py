@@ -1,4 +1,5 @@
 import asyncio
+import tempfile
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -13,10 +14,12 @@ NOW = datetime(2026, 11, 15, 12, 0)
 
 
 async def _fetch_stats_for_seeded_db():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    database_dir = tempfile.mkdtemp()
+    engine = create_async_engine(f"sqlite+aiosqlite:///{database_dir}/stats.db")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
-    async with async_sessionmaker(engine)() as session:
+    session_factory = async_sessionmaker(engine)
+    async with session_factory() as session:
         session.add_all([
             User(user_id=1, username="heavy", first_seen=NOW - timedelta(days=40)),
             User(user_id=2, username=None, first_seen=NOW - timedelta(hours=2)),
@@ -28,6 +31,8 @@ async def _fetch_stats_for_seeded_db():
         ])
         await session.flush()
         await UserRepository(session).get_or_create(3, "renamed")
+        await session.commit()
+    async with session_factory() as session:
         service = StatsService(UserRepository(session), DownloadRepository(session), SearchRepository(session))
         return await service.fetch()
 

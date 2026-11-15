@@ -76,40 +76,20 @@ class StatsService:
     async def fetch(self) -> StatsData:
         now = _utc_now()
         since = now - timedelta(days=CHART_DAYS)
-        (
-            total_users,
-            total_downloads,
-            total_searches,
-            by_source,
-            dl_per_day,
-            users_per_day,
-            top_users,
-            new_users,
-            top_tracks,
-            *active_counts,
-        ) = await asyncio.gather(
-            self._user_repo.count(),
-            self._download_repo.count(),
-            self._search_repo.count(),
-            self._download_repo.by_source(),
-            self._download_repo.per_day(since),
-            self._user_repo.per_day(since),
-            self._user_repo.top_active(TOP_LIMIT),
-            self._user_repo.recent(TOP_LIMIT),
-            self._download_repo.top_tracks(TOP_LIMIT),
-            *(self._user_repo.active_count(now - window) for window in ACTIVE_WINDOWS.values()),
-        )
+        active_counts = [
+            await self._user_repo.active_count(now - window) for window in ACTIVE_WINDOWS.values()
+        ]
         return StatsData(
-            total_users=total_users,
-            total_downloads=total_downloads,
-            total_searches=total_searches,
-            by_source=by_source,
-            dl_per_day=dl_per_day,
-            users_per_day=users_per_day,
+            total_users=await self._user_repo.count(),
+            total_downloads=await self._download_repo.count(),
+            total_searches=await self._search_repo.count(),
+            by_source=await self._download_repo.by_source(),
+            dl_per_day=await self._download_repo.per_day(since),
+            users_per_day=await self._user_repo.per_day(since),
             active_by_window=dict(zip(ACTIVE_WINDOWS, active_counts)),
-            top_users=top_users,
-            new_users=new_users,
-            top_tracks=top_tracks,
+            top_users=await self._user_repo.top_active(TOP_LIMIT),
+            new_users=await self._user_repo.recent(TOP_LIMIT),
+            top_tracks=await self._download_repo.top_tracks(TOP_LIMIT),
         )
 
     def _fill_days(
