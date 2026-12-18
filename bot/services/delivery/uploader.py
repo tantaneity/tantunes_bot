@@ -1,3 +1,5 @@
+import os
+
 from aiogram import Bot
 from aiogram.types import FSInputFile
 
@@ -14,7 +16,8 @@ class AudioUploader:
     async def upload(
         self, item: AudioMessage, path: str, target_chat: int, silent: bool
     ) -> str:
-        audio = FSInputFile(path, filename=f"{item.performer} - {item.title}.mp3")
+        extension = os.path.splitext(path)[1]
+        audio = FSInputFile(path, filename=f"{item.performer} - {item.title}{extension}")
         kwargs = {"disable_notification": True} if silent else {}
         uploaded = await self._bot.send_audio(
             target_chat,

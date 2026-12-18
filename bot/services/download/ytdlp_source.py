@@ -9,6 +9,7 @@ import yt_dlp
 from rapidfuzz import fuzz
 
 from bot.services.download.base import DownloadSource
+from bot.services.download.metadata import SUPPORTED_AUDIO_EXTENSIONS
 from bot.services.download.request import DownloadRequest
 from bot.services.search import SearchProvider, pick_soundcloud_candidate
 from bot.services.search_urls import SEARCH_PREFIXES, YOUTUBE_SEARCH_PREFIX
@@ -18,6 +19,7 @@ _SEARCH_PREFIX_RE = re.compile(rf"^({'|'.join(SEARCH_PREFIXES)})\d*:")
 _BROAD_RESULTS = 5
 _DURATION_TOLERANCE = 0.15
 _PREFERRED_QUALITY = "128"
+_KEEP_AAC_AND_MP3_ELSE_MP3 = "m4a>m4a/mp3>mp3/mp3"
 _YOUTUBE_SEARCH_RE = re.compile(rf"^{YOUTUBE_SEARCH_PREFIX}\d*:")
 _SOUNDCLOUD_CANDIDATES = 5
 
@@ -135,12 +137,12 @@ class YtDlpDownloadSource(DownloadSource):
                 on_progress(min(percent, 99))
 
         ydl_opts = {
-            "format": "bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio",
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio",
             "outtmpl": os.path.join(output_dir, "%(id)s.%(ext)s"),
             "postprocessors": [
                 {
                     "key": "FFmpegExtractAudio",
-                    "preferredcodec": "mp3",
+                    "preferredcodec": _KEEP_AAC_AND_MP3_ELSE_MP3,
                     "preferredquality": _PREFERRED_QUALITY,
                 }
             ],
@@ -155,7 +157,7 @@ class YtDlpDownloadSource(DownloadSource):
             ydl.download([url])
 
         for filename in os.listdir(output_dir):
-            if filename.endswith(".mp3"):
+            if filename.endswith(SUPPORTED_AUDIO_EXTENSIONS):
                 return os.path.join(output_dir, filename)
 
-        raise FileNotFoundError(f"mp3 not found in {output_dir} after downloading {url}")
+        raise FileNotFoundError(f"audio not found in {output_dir} after downloading {url}")

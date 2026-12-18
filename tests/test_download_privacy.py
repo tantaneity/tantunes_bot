@@ -60,19 +60,30 @@ def test_should_not_search_soundcloud_when_url_is_already_direct():
     assert (url, queries) == (SOURCE_URL, [])
 
 
-def test_should_leave_no_tags_or_encoder_traces_when_metadata_stripped(tmp_path: Path):
-    path = tmp_path / "track.mp3"
+def _tagged_audio(path: Path, *encoder_args: str) -> Path:
     subprocess.run(
         [
-            _FFMPEG_PATH, "-v", "error", "-f", "lavfi", "-i", "sine=duration=2",
+            _FFMPEG_PATH, "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", *encoder_args,
             "-metadata", f"comment={SOURCE_URL}", "-metadata", "title=Track", str(path),
         ],
         check=True,
     )
     assert SOURCE_URL.encode() in path.read_bytes()
+    return path
 
+
+def test_should_leave_no_tags_or_encoder_traces_when_mp3_stripped(tmp_path: Path):
+    path = _tagged_audio(tmp_path / "track.mp3")
     strip_metadata(str(path))
-
     content = path.read_bytes()
     for trace in (SOURCE_URL.encode(), b"ID3", b"Lavf", b"Lavc", b"Xing", b"Info", b"Track"):
+        assert trace not in content
+
+
+def test_should_leave_no_tags_or_encoder_traces_when_m4a_stripped(tmp_path: Path):
+    path = _tagged_audio(tmp_path / "track.m4a", "-flags:a", "+bitexact")
+    strip_metadata(str(path))
+    content = path.read_bytes()
+    assert content[8:12] == b"M4A "
+    for trace in (SOURCE_URL.encode(), b"Lavf", b"Lavc", b"Track"):
         assert trace not in content

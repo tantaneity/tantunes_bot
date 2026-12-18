@@ -8,7 +8,8 @@ import yt_dlp
 from bot.models.track import TrackInfo
 from bot.services.cache import CacheService
 from bot.services.search_urls import is_search_url
-from bot.utils.text import normalize, parse_artist_title
+from bot.utils.artwork import pick_thumbnail
+from bot.utils.text import clean_soundcloud_track, normalize, parse_artist_title
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +120,7 @@ class YtDlpProvider(SearchProvider):
                 if not url:
                     continue
 
-            thumbnail = entry.get("thumbnail") or (
+            thumbnail = pick_thumbnail(entry) or (
                 f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg"
                 if self._source == "youtube"
                 else ""
@@ -128,7 +129,9 @@ class YtDlpProvider(SearchProvider):
             raw_title = entry.get("title") or "Unknown"
             artist_field = entry.get("artist") or entry.get("uploader") or "Unknown"
             track_field = entry.get("track")
-            if track_field:
+            if self._source == "soundcloud":
+                performer, title = clean_soundcloud_track(track_field or raw_title, artist_field)
+            elif track_field:
                 performer, title = artist_field, track_field
             else:
                 performer, title = parse_artist_title(raw_title, artist_field)
