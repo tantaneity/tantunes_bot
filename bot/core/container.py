@@ -135,10 +135,9 @@ class AppProvider(Provider):
         if s.spotify_enabled:
             from bot.services.spotify import SpotifyProvider
             providers.append(SpotifyProvider(s.SPOTIFY_CLIENT_ID, s.SPOTIFY_CLIENT_SECRET))
-        providers += [
-            YtDlpProvider("soundcloud", SOUNDCLOUD_SEARCH_PREFIX),
-            YtDlpProvider("youtube", YOUTUBE_SEARCH_PREFIX),
-        ]
+        providers.append(YtDlpProvider("soundcloud", SOUNDCLOUD_SEARCH_PREFIX))
+        if s.YOUTUBE_SEARCH_ENABLED:
+            providers.append(YtDlpProvider("youtube", YOUTUBE_SEARCH_PREFIX))
         return SearchService(providers, cache)
 
 

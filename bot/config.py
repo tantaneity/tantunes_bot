@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     SPOTIFY_CLIENT_ID: str = ""
     SPOTIFY_CLIENT_SECRET: str = ""
     DEEZER_ARL: str = ""
+    YOUTUBE_SEARCH_ENABLED: bool = True
 
     @property
     def spotify_enabled(self) -> bool:
