@@ -1,6 +1,8 @@
+import asyncio
 import logging
 
 from bot.services.download.base import DownloadSource
+from bot.services.download.metadata import strip_metadata
 from bot.services.download.request import DownloadRequest
 
 logger = logging.getLogger(__name__)
@@ -16,6 +18,11 @@ class DownloaderService:
         self._deezer = deezer_source
 
     async def download(self, request: DownloadRequest) -> str:
+        path = await self._download_from_sources(request)
+        await asyncio.to_thread(strip_metadata, path)
+        return path
+
+    async def _download_from_sources(self, request: DownloadRequest) -> str:
         if self._deezer is not None and self._deezer.can_handle(request):
             try:
                 path = await self._deezer.download(request)

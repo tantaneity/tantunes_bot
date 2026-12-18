@@ -42,7 +42,7 @@ def _matches_duration(candidate_duration: int, expected_duration: int) -> bool:
     return abs(candidate_duration - expected_duration) / expected_duration <= _DURATION_TOLERANCE
 
 
-def _pick_sc_candidate(
+def pick_soundcloud_candidate(
     candidates: list[TrackInfo], expected_duration: int
 ) -> TrackInfo | None:
     return next(
@@ -208,7 +208,7 @@ class SearchService:
                 for i, sc in zip(resolve_indices, sc_results, strict=False):
                     if isinstance(sc, Exception) or not sc:
                         continue
-                    candidate = _pick_sc_candidate(sc, deduped[i].duration)
+                    candidate = pick_soundcloud_candidate(sc, deduped[i].duration)
                     if candidate is None:
                         logger.debug(
                             "No SC candidate matching %ss for spotify:%s, keeping %s",

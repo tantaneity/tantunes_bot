@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 import os
 import re
@@ -9,13 +10,16 @@ from rapidfuzz import fuzz
 
 from bot.services.download.base import DownloadSource
 from bot.services.download.request import DownloadRequest
-from bot.services.search_urls import SEARCH_PREFIXES
+from bot.services.search import SearchProvider, pick_soundcloud_candidate
+from bot.services.search_urls import SEARCH_PREFIXES, YOUTUBE_SEARCH_PREFIX
 
 _FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
 _SEARCH_PREFIX_RE = re.compile(rf"^({'|'.join(SEARCH_PREFIXES)})\d*:")
 _BROAD_RESULTS = 5
 _DURATION_TOLERANCE = 0.15
 _PREFERRED_QUALITY = "128"
+_YOUTUBE_SEARCH_RE = re.compile(rf"^{YOUTUBE_SEARCH_PREFIX}\d*:")
+_SOUNDCLOUD_CANDIDATES = 5
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +47,30 @@ def _score_entry(
 
 
 class YtDlpDownloadSource(DownloadSource):
+    def __init__(self, soundcloud: SearchProvider) -> None:
+        self._soundcloud = soundcloud
+
     def can_handle(self, request: DownloadRequest) -> bool:
         return True
 
     async def download(self, request: DownloadRequest) -> str:
+        request = await self._prefer_soundcloud(request)
         return await asyncio.to_thread(self._download_sync, request)
+
+    async def _prefer_soundcloud(self, request: DownloadRequest) -> DownloadRequest:
+        if not _YOUTUBE_SEARCH_RE.match(request.url) or request.expected_duration <= 0:
+            return request
+        term = _YOUTUBE_SEARCH_RE.sub("", request.url, count=1)
+        try:
+            candidates = await self._soundcloud.search(term, _SOUNDCLOUD_CANDIDATES)
+        except yt_dlp.utils.DownloadError:
+            logger.warning("SoundCloud lookup failed for %r, falling back to YouTube", term, exc_info=True)
+            return request
+        candidate = pick_soundcloud_candidate(candidates, request.expected_duration)
+        if candidate is None:
+            return request
+        logger.info("Using SoundCloud %s instead of %s", candidate.url, request.url)
+        return dataclasses.replace(request, url=candidate.url)
 
     def _resolve_search_url(self, request: DownloadRequest) -> str:
         url = request.url

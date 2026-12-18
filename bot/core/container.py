@@ -62,7 +62,8 @@ class AppProvider(Provider):
     @provide
     def get_downloader(self, deezer: DeezerDownloader | None) -> DownloaderService:
         deezer_source = DeezerDownloadSource(deezer) if deezer is not None else None
-        return DownloaderService(YtDlpDownloadSource(), deezer_source)
+        soundcloud = YtDlpProvider("soundcloud", SOUNDCLOUD_SEARCH_PREFIX)
+        return DownloaderService(YtDlpDownloadSource(soundcloud), deezer_source)
 
     @provide
     def get_album_service(self, s: Settings) -> AlbumService | None:
