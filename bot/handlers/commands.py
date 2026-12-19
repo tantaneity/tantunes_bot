@@ -9,7 +9,7 @@ router = Router()
 
 _START_TEXT = (
     "<b>tantunes</b> — inline music bot\n\n"
-    "type <code>@tantunes_bot query</code> in any chat to search"
+    "type <code>@tantunesbot query</code> in any chat to search"
 )
 
 _START_KEYBOARD = InlineKeyboardMarkup(
