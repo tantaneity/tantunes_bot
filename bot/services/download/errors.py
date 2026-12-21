@@ -1,0 +1,2 @@
+class TrackProtectedError(Exception):
+    pass

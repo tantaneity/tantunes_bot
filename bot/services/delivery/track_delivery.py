@@ -14,7 +14,7 @@ from bot.services.delivery.message import AudioMessage
 from bot.services.delivery.messenger import AudioMessenger
 from bot.services.delivery.request import TrackDeliveryRequest
 from bot.services.delivery.uploader import AudioUploader
-from bot.services.download import DownloaderService, DownloadRequest
+from bot.services.download import DownloaderService, DownloadRequest, TrackProtectedError
 from bot.services.tracker import TrackingService
 
 logger = logging.getLogger(__name__)
@@ -50,16 +50,22 @@ class TrackDeliveryService:
                     inline_message_id=request.inline_message_id,
                     text=self._captions.bot_not_started(),
                 )
+        except TrackProtectedError:
+            logger.warning("Track is protected %s:%s", request.source, request.video_id)
+            await self._show_failure(request, self._captions.track_protected())
         except Exception:
             logger.exception("Failed to deliver %s:%s", request.source, request.video_id)
-            await self._messenger.show_text(
-                chat_id=request.chat_id,
-                message_id=request.message_id,
-                inline_message_id=request.inline_message_id,
-                text=self._captions.download_failed(),
-            )
+            await self._show_failure(request, self._captions.download_failed())
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    async def _show_failure(self, request: TrackDeliveryRequest, text: str) -> None:
+        await self._messenger.show_text(
+            chat_id=request.chat_id,
+            message_id=request.message_id,
+            inline_message_id=request.inline_message_id,
+            text=text,
+        )
 
     async def _deliver(self, request: TrackDeliveryRequest, tmp_dir: str) -> None:
         meta = await self._cache.get_track_meta(request.source, request.video_id) or {}

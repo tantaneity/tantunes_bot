@@ -40,6 +40,9 @@ class CaptionRenderer:
     def download_failed(self) -> str:
         return f"{ERROR} Failed to download. Please try again."
 
+    def track_protected(self) -> str:
+        return f"{ERROR} This track is copy-protected. Try another version."
+
     def bot_not_started(self) -> str:
         return f"{ERROR} Start the bot in PM first, then try again."
 

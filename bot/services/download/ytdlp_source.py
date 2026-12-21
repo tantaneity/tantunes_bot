@@ -9,10 +9,15 @@ import yt_dlp
 from rapidfuzz import fuzz
 
 from bot.services.download.base import DownloadSource
+from bot.services.download.errors import TrackProtectedError
 from bot.services.download.metadata import SUPPORTED_AUDIO_EXTENSIONS
 from bot.services.download.request import DownloadRequest
 from bot.services.search import SearchProvider, pick_soundcloud_candidate
-from bot.services.search_urls import SEARCH_PREFIXES, YOUTUBE_SEARCH_PREFIX
+from bot.services.search_urls import (
+    SEARCH_PREFIXES,
+    YOUTUBE_SEARCH_PREFIX,
+    build_youtube_search_url,
+)
 
 _FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
 _SEARCH_PREFIX_RE = re.compile(rf"^({'|'.join(SEARCH_PREFIXES)})\d*:")
@@ -22,6 +27,7 @@ _PREFERRED_QUALITY = "128"
 _KEEP_AAC_AND_MP3_ELSE_MP3 = "m4a>m4a/mp3>mp3/mp3"
 _YOUTUBE_SEARCH_RE = re.compile(rf"^{YOUTUBE_SEARCH_PREFIX}\d*:")
 _SOUNDCLOUD_CANDIDATES = 5
+_DRM_ERROR_MARKER = "DRM protected"
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +63,24 @@ class YtDlpDownloadSource(DownloadSource):
 
     async def download(self, request: DownloadRequest) -> str:
         request = await self._prefer_soundcloud(request)
-        return await asyncio.to_thread(self._download_sync, request)
+        try:
+            return await asyncio.to_thread(self._download_sync, request)
+        except yt_dlp.utils.DownloadError as error:
+            if _DRM_ERROR_MARKER not in str(error):
+                raise
+            return await self._download_replacement(request, error)
+
+    async def _download_replacement(
+        self, request: DownloadRequest, drm_error: yt_dlp.utils.DownloadError
+    ) -> str:
+        search_url = build_youtube_search_url(request.expected_artist, request.expected_title)
+        logger.info("%s is DRM protected, looking for %r elsewhere", request.url, search_url)
+        replacement = await self._prefer_soundcloud(dataclasses.replace(request, url=search_url))
+        try:
+            return await asyncio.to_thread(self._download_sync, replacement)
+        except yt_dlp.utils.DownloadError as error:
+            logger.warning("No replacement for %s: %s", request.url, error)
+            raise TrackProtectedError(request.url) from drm_error
 
     async def _prefer_soundcloud(self, request: DownloadRequest) -> DownloadRequest:
         if not _YOUTUBE_SEARCH_RE.match(request.url) or request.expected_duration <= 0:
@@ -68,7 +91,7 @@ class YtDlpDownloadSource(DownloadSource):
         except yt_dlp.utils.DownloadError:
             logger.warning("SoundCloud lookup failed for %r, falling back to YouTube", term, exc_info=True)
             return request
-        candidate = pick_soundcloud_candidate(candidates, request.expected_duration)
+        candidate = pick_soundcloud_candidate(candidates, request.expected_duration, term)
         if candidate is None:
             return request
         logger.info("Using SoundCloud %s instead of %s", candidate.url, request.url)

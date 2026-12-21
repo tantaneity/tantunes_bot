@@ -8,8 +8,9 @@ import yt_dlp
 from bot.models.track import TrackInfo
 from bot.services.cache import CacheService
 from bot.services.search_urls import is_search_url
+from bot.services.soundcloud_extractor import DRM_FLAG, SoundCloudSearchExtractor
 from bot.utils.artwork import pick_thumbnail
-from bot.utils.text import clean_soundcloud_track, normalize, parse_artist_title
+from bot.utils.text import clean_soundcloud_track, is_same_track, normalize, parse_artist_title
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def _matches_duration(candidate_duration: int, expected_duration: int) -> bool:
 
 
 def pick_soundcloud_candidate(
-    candidates: list[TrackInfo], expected_duration: int
+    candidates: list[TrackInfo], expected_duration: int, expected_name: str
 ) -> TrackInfo | None:
     return next(
         (
@@ -52,6 +53,7 @@ def pick_soundcloud_candidate(
             for candidate in candidates
             if _is_sc_track_url(candidate.url)
             and _matches_duration(candidate.duration, expected_duration)
+            and is_same_track(f"{candidate.performer} {candidate.title}", expected_name)
         ),
         None,
     )
@@ -86,7 +88,10 @@ class YtDlpProvider(SearchProvider):
             "no_warnings": True,
             "extract_flat": True,
         }
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        is_soundcloud = self._source == "soundcloud"
+        with yt_dlp.YoutubeDL(ydl_opts, auto_init=not is_soundcloud) as ydl:
+            if is_soundcloud:
+                ydl.add_info_extractor(SoundCloudSearchExtractor())
             info = ydl.extract_info(f"{self._prefix}{max_results}:{query}", download=False)
 
         results: list[TrackInfo] = []
@@ -95,6 +100,9 @@ class YtDlpProvider(SearchProvider):
                 continue
 
             video_id = str(entry["id"])
+            if entry.get(DRM_FLAG):
+                logger.debug("SoundCloud entry %s skipped: DRM protected", video_id)
+                continue
 
             if self._source == "soundcloud":
 
@@ -211,7 +219,9 @@ class SearchService:
                 for i, sc in zip(resolve_indices, sc_results, strict=False):
                     if isinstance(sc, Exception) or not sc:
                         continue
-                    candidate = pick_soundcloud_candidate(sc, deduped[i].duration)
+                    candidate = pick_soundcloud_candidate(
+                        sc, deduped[i].duration, f"{deduped[i].performer} {deduped[i].title}"
+                    )
                     if candidate is None:
                         logger.debug(
                             "No SC candidate matching %ss for spotify:%s, keeping %s",

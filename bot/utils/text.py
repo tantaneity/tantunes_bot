@@ -1,4 +1,7 @@
 import re
+import unicodedata
+
+from rapidfuzz import fuzz
 
 _PUNCTUATION = re.compile(r"[^\w\s]")
 _TITLE_SEPARATOR = " - "
@@ -25,6 +28,30 @@ _ARTIST_SEPARATOR = re.compile(r"\s*[-–—]\s+|\s+[-–—]\s*")
 _TRAILING_PUNCTUATION = re.compile(r"[\s._\-–—/|]+$")
 _EXTRA_SPACES = re.compile(r"\s{2,}")
 _UNKNOWN_ARTIST = "Unknown"
+
+
+_FEATURED_ARTISTS = re.compile(r"\s*[\(\[]\s*(feat|ft|with)\b[^\)\]]*[\)\]]", re.IGNORECASE)
+_ALTERED_VERSION = re.compile(
+    r"\b(slowed|sped|speed|reverb|nightcore|daycore|remix|live|cover|instrumental|karaoke|acapella"
+    r"|best part|looped|loop|bass ?boosted|8d|tiktok|mashup|flip|bootleg|edit|extended)\b",
+    re.IGNORECASE,
+)
+_MIN_SAME_TRACK_SCORE = 70
+
+
+def _comparable(text: str) -> str:
+    return normalize(_FEATURED_ARTISTS.sub("", unicodedata.normalize("NFKC", text)))
+
+
+def _altered_markers(comparable_text: str) -> set[str]:
+    return set(_ALTERED_VERSION.findall(comparable_text))
+
+
+def is_same_track(candidate: str, expected: str) -> bool:
+    candidate_text, expected_text = _comparable(candidate), _comparable(expected)
+    if _altered_markers(candidate_text) != _altered_markers(expected_text):
+        return False
+    return fuzz.token_sort_ratio(candidate_text, expected_text) >= _MIN_SAME_TRACK_SCORE
 
 
 def _strip_title_junk(title: str) -> str:
