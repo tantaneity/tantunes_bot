@@ -10,7 +10,7 @@ whole albums go through a command. send `/album artist - album`, flip through th
 with `‹ ›`, hit download. tracks come back as grouped audio, each one cached so the next person
 who searches it gets an instant result. needs `UPLOAD_CHANNEL_ID` set (where the audio lives).
 
-the gallery spans both spotify and soundcloud, each cover tagged with its source. spotify gets a
+the gallery spans both spotify and soundcloud. spotify gets a
 real album search; soundcloud has no album search api, so the bot fakes one — finds the artist
 from the query, walks their albums, matches by title. works surprisingly well, but if it whiffs
 just paste the set link directly: `/album https://soundcloud.com/artist/sets/name`. spotify is

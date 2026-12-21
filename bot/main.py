@@ -6,7 +6,7 @@ from dishka.integrations.aiogram import setup_dishka
 
 from bot.core.container import create_container
 from bot.core.db import init_db
-from bot.emoji import DOWNLOAD_EMOJI_ID, MUSIC_EMOJI_ID, SOURCE_EMOJI_IDS
+from bot.emoji import DOWNLOAD_EMOJI_ID, MUSIC_EMOJI_ID
 from bot.handlers import admin, album, callbacks, chosen, commands, inline
 
 logging.basicConfig(
@@ -18,7 +18,7 @@ _emoji_logger = logging.getLogger("bot.emoji")
 
 
 async def _validate_emoji_ids(bot: Bot) -> None:
-    all_ids = [MUSIC_EMOJI_ID, DOWNLOAD_EMOJI_ID, *SOURCE_EMOJI_IDS.values()]
+    all_ids = [MUSIC_EMOJI_ID, DOWNLOAD_EMOJI_ID]
     try:
         stickers = await bot.get_custom_emoji_stickers(all_ids)
         valid = {s.custom_emoji_id for s in stickers}

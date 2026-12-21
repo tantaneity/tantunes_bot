@@ -12,7 +12,7 @@ from aiogram.types import (
 )
 from dishka.integrations.aiogram import FromDishka, inject
 
-from bot.emoji import DOWNLOAD_EMOJI_ID, SOURCE_LABEL
+from bot.emoji import DOWNLOAD_EMOJI_ID
 from bot.keyboards import track_keyboard
 from bot.services.cache import CacheService
 from bot.services.debounce import LatestOnlyDebouncer
@@ -77,14 +77,13 @@ async def handle_inline_query(
 
         file_id = await cache.get_file_id(track.source, track.video_id)
         duration_str = _fmt_duration(track.duration)
-        src_label = SOURCE_LABEL.get(track.source, track.source.upper())
 
         if file_id:
             results.append(
                 InlineQueryResultCachedAudio(
                     id=f"{track.source}:{track.video_id}",
                     audio_file_id=file_id,
-                    caption=captions.track(track.source, track.performer, track.title),
+                    caption=captions.track(track.performer, track.title),
                     parse_mode="HTML",
                     reply_markup=track_keyboard(
                         captions.track_url(track.source, track.video_id, track.url)
@@ -96,7 +95,7 @@ async def handle_inline_query(
                 InlineQueryResultArticle(
                     id=f"{track.source}:{track.video_id}",
                     title=f"{track.performer} — {track.title}",
-                    description=f"{duration_str} · {src_label}",
+                    description=duration_str,
                     thumbnail_url=track.thumbnail or None,
                     thumbnail_width=320,
                     thumbnail_height=180,

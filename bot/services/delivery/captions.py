@@ -6,9 +6,6 @@ from bot.emoji import (
     MUSIC_EMOJI_ID,
     MUSIC_FALLBACK,
     PROCESSING,
-    SOURCE_EMOJI,
-    SOURCE_EMOJI_FALLBACKS,
-    SOURCE_EMOJI_IDS,
 )
 from bot.models.album import AlbumInfo
 
@@ -19,19 +16,11 @@ _PROGRESS_BAR_WIDTH = 10
 
 
 class CaptionRenderer:
-    def track(self, source: str, performer: str, title: str) -> str:
+    def track(self, performer: str, title: str) -> str:
         music_tag = f'<tg-emoji emoji-id="{MUSIC_EMOJI_ID}">{MUSIC_FALLBACK}</tg-emoji>'
-        source_id = SOURCE_EMOJI_IDS.get(source)
-        source_fallback = SOURCE_EMOJI_FALLBACKS.get(source, source.upper())
-        source_tag = (
-            f'<tg-emoji emoji-id="{source_id}">{source_fallback}</tg-emoji>'
-            if source_id
-            else source_fallback
-        )
         return (
             f"{music_tag} "
             f'<a href="{_CHANNEL_URL}"><b>{escape(performer)} — {escape(title)}</b></a>'
-            f" · {source_tag}"
         )
 
     def processing(self) -> str:
@@ -56,11 +45,10 @@ class CaptionRenderer:
         return None
 
     def album(self, album: AlbumInfo, index: int, total: int) -> str:
-        icon = SOURCE_EMOJI.get(album.source, MUSIC)
         parts = [part for part in (album.year, f"{album.track_count} tracks") if part]
         if total > 1:
             parts.append(f"{index + 1}/{total}")
-        return f"{icon} <b>{escape(album.artist)} — {escape(album.title)}</b>\n{' · '.join(parts)}"
+        return f"{MUSIC} <b>{escape(album.artist)} — {escape(album.title)}</b>\n{' · '.join(parts)}"
 
     def album_header(self, album: AlbumInfo) -> str:
         return f"{MUSIC} <b>{escape(album.artist)} — {escape(album.title)}</b>"

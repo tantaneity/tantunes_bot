@@ -36,7 +36,7 @@ class AudioMessenger:
             title=item.title,
             performer=item.performer,
             thumbnail=thumbnail_file(item.thumbnail_url),
-            caption=self._captions.track(item.source, item.performer, item.title),
+            caption=self._captions.track(item.performer, item.title),
             parse_mode="HTML",
             reply_markup=self._track_keyboard(item),
         )
@@ -94,7 +94,7 @@ class AudioMessenger:
             title=item.title,
             performer=item.performer,
             thumbnail=thumbnail_file(item.thumbnail_url),
-            caption=self._captions.track(item.source, item.performer, item.title),
+            caption=self._captions.track(item.performer, item.title),
             parse_mode="HTML",
         )
 
